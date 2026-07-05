@@ -12,7 +12,7 @@ sprite pour un écran embarqué (SPI TFT, OLED couleur, etc.).
 
 Tout le décodage et la conversion de format se font **à la compilation** :
 aucun coût à l'exécution, aucune dépendance supplémentaire dans le binaire
-final — seul le tableau de `u16` généré atterrit dans votre firmware.
+final  seul le tableau de `u16` généré atterrit dans votre firmware.
 
 ## Installation
 
@@ -89,7 +89,7 @@ error: include_png_as_rgb565!: impossible d'ouvrir l'image assets/lama.png
 
 Les deux approches sont valables. La macro évite d'avoir à écrire et
 maintenir un script de build séparé, et garde la génération de sprite au
-plus près du code qui l'utilise — pratique pour des petits projets ou des
+plus près du code qui l'utilise  pratique pour des petits projets ou des
 bibliothèques de composants graphiques réutilisables.
 
 ## Limitations connues
@@ -107,6 +107,6 @@ bibliothèques de composants graphiques réutilisables.
 
 ## Licence
 
-GPL-2.0-or-later :  voir [`LICENSE`](LICENSE).
+GPL-2.0-or-later : voir [`LICENSE`](LICENSE).
 
 Copyright (C) 2026 Jorge Andre Castro
