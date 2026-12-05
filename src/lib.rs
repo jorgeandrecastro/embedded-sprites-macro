@@ -3,52 +3,50 @@
 
 //! # embedded-sprites-macro
 //!
-//! Macro de compilation qui décode une image (PNG, BMP, JPEG, ...  tout ce
-//! que supporte le crate [`image`]) et la convertit en tableau de pixels
-//! RGB565, directement utilisable comme sprite pour un écran embarqué (SPI
-//! TFT, OLED couleur, etc.). Tout le décodage et la conversion de format se
-//! font à la compilation : aucun coût d'exécution, aucune dépendance
-//! `no_std` requise pour l'utilisateur final puisque seul le `TokenStream`
-//! généré (un simple tableau de `u16`, ou un tuple) atterrit dans le
-//! binaire.
+//! Compile-time macro that decodes an image (PNG, BMP, JPEG, and any other
+//! format supported by the [`image`] crate) and converts it into an RGB565
+//! pixel array, ready to use as a sprite on an embedded display (SPI TFT,
+//! color OLED, etc.). All decoding and format conversion happen at compile
+//! time: there is no runtime cost and no `no_std` dependency required by the
+//! end user, since only the generated `TokenStream` (a simple `u16` array or
+//! tuple) ends up in the binary.
 //!
-//! ## Exemple simple
+//! ## Simple example
 //!
 //! ```ignore
 //! use embedded_sprites_macro::include_png_as_rgb565;
 //!
-//! // Le type du tableau (donc sa taille N = largeur * hauteur) est déduit
-//! // automatiquement par le compilateur.
+//! // The array type (and therefore its size, N = width * height) is inferred
+//! // automatically by the compiler.
 //! const LAMA: [u16; 4096] = include_png_as_rgb565!("assets/lama.png");
 //! ```
 //!
-//! ## Avec dimensions
+//! ## With dimensions
 //!
-//! Si vous avez aussi besoin de la largeur et de la hauteur de l'image (pour
-//! du blit, par exemple), utilisez [`include_png_as_rgb565_sized`] :
+//! If you also need the image width and height (for blitting, for example),
+//! use [`include_png_as_rgb565_sized`]:
 //!
 //! ```ignore
 //! use embedded_sprites_macro::include_png_as_rgb565_sized;
 //!
-//! // (largeur, hauteur, données RGB565)
+//! // (width, height, RGB565 data)
 //! const LAMA: (u32, u32, [u16; 4096]) = include_png_as_rgb565_sized!("assets/lama.png");
 //! let (width, height, pixels) = LAMA;
 //! ```
 //!
-//! ## Transparence
+//! ## Transparency
 //!
-//! Le format RGB565 n'a pas de canal alpha. Les pixels dont l'alpha est
-//! inférieur à `[`ALPHA_THRESHOLD`]`sont donc remplacés par une couleur
-//! "chroma key" magenta `([`CHROMA_KEY`], `0xF81F`)` une convention courante
-//! car cette teinte apparaît rarement dans un sprite légitime. À
-//! l'affichage, il suffit de ne pas dessiner les pixels égaux à cette
-//! couleur pour obtenir un rendu avec transparence.
+//! RGB565 has no alpha channel. Pixels with an alpha value below
+//! [`ALPHA_THRESHOLD`] are therefore replaced with the magenta chroma key
+//! color ([`CHROMA_KEY`], `0xF81F`), a common convention because this shade
+//! rarely appears in a legitimate sprite. To render transparency, simply
+//! skip pixels equal to this color when drawing.
 //!
-//! ## Résolution des chemins
+//! ## Path resolution
 //!
-//! Le chemin passé à la macro est résolu par rapport à `CARGO_MANIFEST_DIR`
-//! (le dossier contenant le `Cargo.toml` du projet qui invoque la macro),
-//! donc indépendamment du répertoire courant au moment de la compilation.
+//! The path passed to the macro is resolved relative to `CARGO_MANIFEST_DIR`
+//! (the directory containing the `Cargo.toml` of the project invoking the
+//! macro), regardless of the current working directory during compilation.
 
 use image::GenericImageView;
 use proc_macro::TokenStream;
@@ -56,22 +54,21 @@ use quote::quote;
 use std::path::PathBuf;
 use syn::{parse_macro_input, LitStr};
 
-/// Couleur "chroma key" utilisée pour représenter la transparence en RGB565.
-/// Magenta pur (`0xF81F`) est une convention très répandue en développement
-/// embarqué/rétrogaming car cette teinte apparaît rarement dans un sprite
-/// légitime.
+/// Chroma key color used to represent transparency in RGB565.
+/// Pure magenta (`0xF81F`) is a common convention in embedded and retro game
+/// development because this shade rarely appears in a legitimate sprite.
 ///
-/// Non `pub` : un crate `proc-macro` ne peut exporter que des macros, pas
-/// des items normaux (const, struct, fn...). Cette constante reste
-/// disponible dans les tests internes via `super::*`.
+/// Not `pub`: a `proc-macro` crate can only export macros, not regular items
+/// (constants, structs, functions, etc.). This constant remains available to
+/// internal tests through `super::*`.
 const CHROMA_KEY: u16 = 0xF81F;
 
-/// Seuil alpha (0-255) en dessous duquel un pixel est considéré comme
-/// transparent et remplacé par [`CHROMA_KEY`].
+/// Alpha threshold (0-255) below which a pixel is considered transparent and
+/// replaced with [`CHROMA_KEY`].
 const ALPHA_THRESHOLD: u8 = 128;
 
-/// Convertit un pixel RGBA8888 en RGB565, avec gestion de la transparence via
-/// chroma key.
+/// Converts an RGBA8888 pixel to RGB565, handling transparency with a chroma
+/// key.
 fn rgba8888_to_rgb565(r: u8, g: u8, b: u8, a: u8) -> u16 {
     if a < ALPHA_THRESHOLD {
         return CHROMA_KEY;
@@ -84,8 +81,8 @@ fn rgba8888_to_rgb565(r: u8, g: u8, b: u8, a: u8) -> u16 {
     (r5 << 11) | (g6 << 5) | b5
 }
 
-/// Résout le chemin donné à la macro par rapport au dossier racine du projet
-/// de l'utilisateur (là où se trouve son `Cargo.toml`).
+/// Resolves the path passed to the macro relative to the user's project root
+/// (where their `Cargo.toml` is located).
 fn resolve_manifest_path(relative_path: &str) -> PathBuf {
     let manifest_dir = std::env::var("CARGO_MANIFEST_DIR").unwrap_or_else(|_| ".".to_string());
     let mut path = PathBuf::from(manifest_dir);
@@ -93,16 +90,15 @@ fn resolve_manifest_path(relative_path: &str) -> PathBuf {
     path
 }
 
-/// Charge une image au chemin donné et retourne ses dimensions ainsi que ses
-/// pixels convertis en RGB565 (rangés ligne par ligne, de haut en bas et de
-/// gauche à droite), ou un message d'erreur prêt à être injecté dans un
-/// `compile_error!`.
+/// Loads an image from the given path and returns its dimensions and pixels
+/// converted to RGB565 (stored row by row, from top to bottom and left to
+/// right), or an error message ready to be injected into `compile_error!`.
 fn load_and_convert(relative_path: &str) -> Result<(u32, u32, Vec<u16>), String> {
     let image_path = resolve_manifest_path(relative_path);
 
     let img = image::open(&image_path).map_err(|e| {
         format!(
-            "impossible d'ouvrir l'image {} (résolue en {:?}) : {e}",
+            "could not open image {} (resolved to {:?}): {e}",
             relative_path, image_path
         )
     })?;
@@ -111,7 +107,7 @@ fn load_and_convert(relative_path: &str) -> Result<(u32, u32, Vec<u16>), String>
 
     if width == 0 || height == 0 {
         return Err(format!(
-            "l'image {:?} a une dimension nulle ({width}x{height})",
+            "image {:?} has a zero dimension ({width}x{height})",
             image_path
         ));
     }
@@ -127,23 +123,23 @@ fn load_and_convert(relative_path: &str) -> Result<(u32, u32, Vec<u16>), String>
     Ok((width, height, pixels))
 }
 
-/// Charge une image à la compilation et s'évalue en un tableau `[u16; N]` de
-/// pixels au format RGB565, où `N = largeur * hauteur`.
+/// Loads an image at compile time and evaluates to an RGB565 pixel array
+/// `[u16; N]`, where `N = width * height`.
 ///
-/// # Syntaxe
+/// # Syntax
 ///
 /// ```ignore
-/// include_png_as_rgb565!("chemin/relatif/depuis/Cargo.toml.png")
+/// include_png_as_rgb565!("relative/path/from/Cargo.toml.png")
 /// ```
 ///
-/// Si vous avez également besoin des dimensions de l'image, utilisez plutôt
+/// If you also need the image dimensions, use
 /// [`include_png_as_rgb565_sized!`](macro@include_png_as_rgb565_sized).
 ///
-/// # Erreurs
+/// # Errors
 ///
-/// Si le fichier n'existe pas, ne peut pas être décodé, ou a une dimension
-/// nulle, la macro génère un `compile_error!` explicite (chemin absolu
-/// recherché + cause)  jamais de panic à la compilation.
+/// If the file does not exist, cannot be decoded, or has a zero dimension,
+/// the macro generates an explicit `compile_error!` (including the absolute
+/// path searched and the cause). It never panics during compilation.
 #[proc_macro]
 pub fn include_png_as_rgb565(input: TokenStream) -> TokenStream {
     let relative_path = parse_macro_input!(input as LitStr).value();
@@ -157,17 +153,17 @@ pub fn include_png_as_rgb565(input: TokenStream) -> TokenStream {
     }
 }
 
-/// Identique à [`include_png_as_rgb565!`](macro@include_png_as_rgb565), mais
-/// s'évalue en un tuple `(largeur, hauteur, [u16; N])` incluant les
-/// dimensions de l'image, en pixels.
+/// Like [`include_png_as_rgb565!`](macro@include_png_as_rgb565), but
+/// evaluates to a tuple `(width, height, [u16; N])` that includes the image
+/// dimensions in pixels.
 ///
-/// # Syntaxe
+/// # Syntax
 ///
 /// ```ignore
-/// include_png_as_rgb565_sized!("chemin/relatif/depuis/Cargo.toml.png")
+/// include_png_as_rgb565_sized!("relative/path/from/Cargo.toml.png")
 /// ```
 ///
-/// # Exemple
+/// # Example
 ///
 /// ```ignore
 /// const LAMA: (u32, u32, [u16; 4096]) =
@@ -193,11 +189,11 @@ mod tests {
 
     #[test]
     fn opaque_pixel_is_converted() {
-        // Rouge pur, opaque.
+        // Pure red, opaque.
         assert_eq!(rgba8888_to_rgb565(0xFF, 0x00, 0x00, 0xFF), 0b1111_1000_0000_0000);
-        // Vert pur, opaque.
+        // Pure green, opaque.
         assert_eq!(rgba8888_to_rgb565(0x00, 0xFF, 0x00, 0xFF), 0b0000_0111_1110_0000);
-        // Bleu pur, opaque.
+        // Pure blue, opaque.
         assert_eq!(rgba8888_to_rgb565(0x00, 0x00, 0xFF, 0xFF), 0b0000_0000_0001_1111);
     }
 
@@ -209,7 +205,7 @@ mod tests {
 
     #[test]
     fn boundary_alpha_is_opaque() {
-        // À exactement ALPHA_THRESHOLD, le pixel est considéré opaque.
+        // At exactly ALPHA_THRESHOLD, the pixel is considered opaque.
         assert_ne!(rgba8888_to_rgb565(0xFF, 0xFF, 0xFF, ALPHA_THRESHOLD), CHROMA_KEY);
     }
 }

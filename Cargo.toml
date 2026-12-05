@@ -1,22 +1,21 @@
 # Copyright (C) 2026 Jorge Andre Castro
-# SPDX-License-Identifier: GPL-2.0-or-later
 [package]
 name          = "embedded-sprites-macro"
-version       = "0.1.0"
+version       = "0.2.0"
 edition       = "2024"
 authors       = ["Jorge Andre Castro <georgeandrec@gmail.com>"]
-description   = "Macro de compilation pour convertir des images (PNG, BMP, ...) en tableaux de pixels RGB565, pour sprites embarqués sans coût à l'exécution."
+description   = "Compile-time macro for converting images (PNG, BMP, ...) into RGB565 pixel arrays for embedded sprites with no runtime cost."
 documentation = "https://docs.rs/embedded-sprites-macro"
 readme        = "README.md"
 keywords      = ["embedded", "sprite", "rgb565", "no-std", "proc-macro"]
 categories    = ["embedded", "no-std", "rendering", "rendering::graphics-api"]
-license       = "GPL-2.0-or-later"
+license = "MIT OR Apache-2.0"
 repository    = "https://github.com/jorgeandrecastro/embedded-sprites-macro"
 
 [lib]
 proc-macro = true  
 
 [dependencies]
-image = "0.25"     # Pour décoder le PNG/BMP/... à la compilation
-syn   = "2.0"      # Pour parser le chemin du fichier donné à la macro
-quote = "1.0"      # Pour générer le code Rust final
+image = "0.25"     
+syn   = "2.0"      
+quote = "1.0"      

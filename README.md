@@ -3,30 +3,30 @@
 [![Crates.io](https://img.shields.io/crates/v/embedded-sprites-macro.svg)](https://crates.io/crates/embedded-sprites-macro)
 [![Downloads](https://img.shields.io/crates/d/embedded-sprites-macro.svg)](https://crates.io/crates/embedded-sprites-macro)
 [![Documentation](https://docs.rs/embedded-sprites-macro/badge.svg)](https://docs.rs/embedded-sprites-macro)
-[![License: GPL-2.0-or-later](https://img.shields.io/crates/l/embedded-sprites-macro.svg)](LICENSE)
+[![License: MIT OR Apache-2.0](https://img.shields.io/badge/License-MIT%20OR%20Apache--2.0-blue.svg)](#license)
 
-Macro de compilation Rust qui décode une image (PNG, BMP, JPEG, ...  tout ce
-que supporte le crate [`image`](https://crates.io/crates/image)) et la
-convertit en tableau de pixels **RGB565**, directement utilisable comme
-sprite pour un écran embarqué (SPI TFT, OLED couleur, etc.).
+Rust compile-time macro that decodes an image (PNG, BMP, JPEG, and any other
+format supported by the [`image`](https://crates.io/crates/image) crate) and
+converts it into an **RGB565** pixel array, ready to use as a sprite on an
+embedded display (SPI TFT, color OLED, etc.).
 
-Tout le décodage et la conversion de format se font **à la compilation** :
-aucun coût à l'exécution, aucune dépendance supplémentaire dans le binaire
-final  seul le tableau de `u16` généré atterrit dans votre firmware.
+All decoding and format conversion happen **at compile time**: there is no
+runtime cost or additional dependency in the final binary; only the generated
+`u16` array ends up in your firmware.
 
 ## Installation
 
 ```toml
 [dependencies]
-embedded-sprites-macro = "0.1"
+embedded-sprites-macro = "0.2"
 ```
 
-## Utilisation
+## Usage
 
-### Tableau simple
+### Simple array
 
-Le type du tableau (et donc sa taille `N = largeur × hauteur`) est déduit
-automatiquement par le compilateur, vous n'avez rien à calculer à la main :
+The array type (and therefore its size, `N = width × height`) is inferred
+automatically by the compiler, so there is no need to calculate it manually:
 
 ```rust
 use embedded_sprites_macro::include_png_as_rgb565;
@@ -34,79 +34,85 @@ use embedded_sprites_macro::include_png_as_rgb565;
 const LAMA: [u16; 4096] = include_png_as_rgb565!("assets/lama.png");
 ```
 
-### Avec les dimensions
+### With dimensions
 
-Si vous avez aussi besoin de la largeur et de la hauteur de l'image (pour du
-blit sur écran, par exemple), utilisez `include_png_as_rgb565_sized!` :
+If you also need the image width and height (for blitting to a display, for
+example), use `include_png_as_rgb565_sized!`:
 
 ```rust
 use embedded_sprites_macro::include_png_as_rgb565_sized;
 
-// (largeur, hauteur, données RGB565)
+// (width, height, RGB565 data)
 const LAMA: (u32, u32, [u16; 4096]) = include_png_as_rgb565_sized!("assets/lama.png");
 
 let (width, height, pixels) = LAMA;
 ```
 
-## Résolution des chemins
+## Path resolution
 
-Le chemin passé à la macro est résolu par rapport à `CARGO_MANIFEST_DIR`
-(le dossier contenant le `Cargo.toml` du projet qui invoque la macro), donc
-indépendamment du répertoire courant au moment de la compilation. Un chemin
-comme `"assets/lama.png"` désigne donc `<racine_du_projet>/assets/lama.png`.
+The path passed to the macro is resolved relative to `CARGO_MANIFEST_DIR`
+(the directory containing the `Cargo.toml` of the project invoking the
+macro), regardless of the current working directory during compilation. A
+path such as `"assets/lama.png"` therefore refers to
+`<project-root>/assets/lama.png`.
 
-## Transparence
+## Transparency
 
-Le format RGB565 n'a pas de canal alpha. Les pixels dont l'alpha est
-inférieur à 128 sont donc remplacés par une couleur **"chroma key"**
-magenta (`0xF81F`)  une convention courante en développement
-embarqué/rétrogaming, car cette teinte apparaît rarement dans un sprite
-légitime. À l'affichage, il suffit d'ignorer les pixels égaux à cette
-couleur pour obtenir un rendu avec transparence :
+RGB565 has no alpha channel. Pixels with an alpha value below 128 are
+therefore replaced with the magenta **chroma key** color (`0xF81F`), a common
+convention in embedded and retro game development because this shade rarely
+appears in a legitimate sprite. To render transparency, simply skip pixels
+equal to this color when drawing:
 
 ```rust
 for &pixel in pixels.iter() {
     if pixel == 0xF81F {
-        continue; // pixel transparent, on ne le dessine pas
+        continue; // Transparent pixel; do not draw it.
     }
-    // ... dessiner le pixel ...
+    // ... draw the pixel ...
 }
 ```
 
-## Erreurs
+## Errors
 
-Si le fichier n'existe pas, ne peut pas être décodé, ou a une dimension
-nulle, la macro génère un `compile_error!` explicite indiquant le chemin
-relatif fourni et le chemin absolu réellement recherché jamais de panic
-à la compilation.
+If the file does not exist, cannot be decoded, or has a zero dimension, the
+macro generates an explicit `compile_error!` showing the supplied relative
+path and the absolute path that was actually searched. It never panics during
+compilation.
 
 ```text
-error: include_png_as_rgb565!: impossible d'ouvrir l'image assets/lama.png
-       (résolue en "/home/vous/projet/assets/lama.png") : ...
+error: include_png_as_rgb565!: could not open image assets/lama.png
+       (resolved to "/home/you/project/assets/lama.png"): ...
 ```
 
-## Pourquoi une `proc-macro` et pas un `build.rs` ?
+## Why a `proc-macro` instead of a `build.rs`?
 
-Les deux approches sont valables. La macro évite d'avoir à écrire et
-maintenir un script de build séparé, et garde la génération de sprite au
-plus près du code qui l'utilise  pratique pour des petits projets ou des
-bibliothèques de composants graphiques réutilisables.
+Both approaches are valid. The macro avoids writing and maintaining a
+separate build script, and keeps sprite generation close to the code that
+uses it. This is convenient for small projects and reusable graphics
+component libraries.
 
-## Limitations connues
+## Known limitations
 
-- Le crate étant de type `proc-macro`, il ne peut exporter que des macros
-  (contrainte du compilateur Rust) : pas de types ou fonctions publiques
-  utilitaires pour l'instant.
-- Aucun redimensionnement, rotation ou dithering n'est effectué : l'image
-  source doit déjà être aux dimensions et à la palette souhaitées.
-- Le tracking de dépendance (recompilation automatique si l'image change)
-  n'est pas garanti par `cargo` pour les fichiers lus depuis une
-  `proc-macro` ; en cas de doute après avoir modifié une image, faites
-  `cargo clean -p embedded-sprites-macro` ou `touch` le fichier source qui
-  invoque la macro.
+- Because this crate is a `proc-macro`, it can only export macros (a Rust
+  compiler limitation); it cannot currently provide public utility types or
+  functions.
+- No resizing, rotation, or dithering is performed; the source image must
+  already have the desired dimensions and palette.
+- `cargo` does not guarantee dependency tracking (automatic recompilation
+  when the image changes) for files read by a `proc-macro`. If needed after
+  modifying an image, run `cargo clean -p embedded-sprites-macro` or `touch`
+  the source file that invokes the macro.
 
-## Licence
+## License
 
-GPL-2.0-or-later : voir [`LICENSE`](LICENSE).
+Licensed under either of:
 
-Copyright (C) 2026 Jorge Andre Castro
+- [MIT License](LICENSE-MIT)
+- [Apache License, Version 2.0](LICENSE-APACHE)
+
+at your option.
+
+## Author
+
+Jorge Andre Castro
